@@ -34,21 +34,27 @@ for order in orders:
     }
     opening = '<article class="order-card" ' + ' '.join(f'data-{key}="{html.escape(value, quote=True)}"' for key, value in attributes.items()) + '>'
     cards.append(re.sub(r'<article.*?>', opening, template, count=1, flags=re.S))
-nav = '<nav class="top-nav card"><button type="button" class="btn nav-btn" data-target="portfolioSection">Portefølje</button><button type="button" class="btn nav-btn" data-target="ordersSection">Ordre</button><button type="button" class="btn nav-btn" data-target="addOrderSection">Legg inn ordre</button></nav>'
+nav = '<nav class="top-nav card"><button type="button" class="btn nav-btn" data-target="portfolioSection">Portefølje</button><button type="button" class="btn nav-btn" data-target="ordersSection">Ordre</button><button type="button" class="btn nav-btn" data-target="addOrderSection">Legg inn ordre</button><button type="button" class="btn nav-btn" data-target="averagesSection">Gjennomsnitt</button></nav>'
 filters = '<section><form id="integratedFilters"><button type="button" id="refreshPrices">Oppdater priser</button><label for="filter_asset">Kryptovaluta</label><select id="filter_asset"><option value="">Alle</option><option value="BTC">BTC</option></select><input type="radio" name="status" value="all" checked><input type="search" id="orderSearch" aria-label="Søk"></form></section>'
-scripts = ''.join('<script>' + (root / 'assets' / name).read_text() + '</script>' for name in ['performance.js', 'performance-ui.js', 'order-entry.js', 'app.js'])
+scripts = ''.join('<script>' + (root / 'assets' / name).read_text() + '</script>' for name in ['performance.js', 'performance-ui.js', 'order-entry.js', 'pair-chart.js', 'app.js'])
 add_markup = source[source.index('    <section class="card view-section is-hidden" id="addOrderSection"'):source.index('    <section class="card view-section is-hidden" id="ordersSection"')]
 add_markup = re.sub(r'<\?php.*?\?>','',add_markup,flags=re.S)
-page_html = '<!doctype html><html lang="no"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + (root / 'assets/style.css').read_text() + '</style><body><div class="container"><h1>Kryptooversikt</h1>' + nav + filters + portfolio + add_markup + '<section class="card view-section" id="ordersSection"><div class="order-grid" id="ordersTable">' + ''.join(cards) + '</div></section></div>' + scripts + '</body></html>'
+chart_markup = source[source.index('    <section class="card view-section is-hidden" id="averagesSection"'):source.index('    <div class="modal" id="closeModal"')]
+page_html = '<!doctype html><html lang="no"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>' + (root / 'assets/style.css').read_text() + '</style><body><div class="container"><h1>Kryptooversikt</h1>' + nav + filters + portfolio + add_markup + '<section class="card view-section" id="ordersSection"><div class="order-grid" id="ordersTable">' + ''.join(cards) + '</div></section>' + chart_markup + '</div>' + scripts + '</body></html>'
 prices = dict(prices={'BTC': {'USD': 11}, 'ETH': {'EUR': 12.1}}, symbol_prices={}, fx_rates={'USD':10, 'EUR':11})
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, executable_path='/usr/bin/chromium', args=['--no-sandbox'])
     page = browser.new_page(viewport={'width':1280, 'height':1000})
     errors = []
     price_failure = False
+    history_failure = False
     page.on('pageerror', lambda error: errors.append(str(error)))
     def route_handler(route):
-        if 'prices.php' in route.request.url:
+        if 'history.php' in route.request.url:
+            if history_failure: route.fulfill(status=404, json={'error':'Binance har ikke kurshistorikk for dette paret.'})
+            elif 'range=max' in route.request.url: route.fulfill(json={'start':now-3*year,'end':now,'points':[{'time':now-3*year+7*86400000,'price':8},{'time':now,'price':12}]})
+            else: route.fulfill(json={'start':now-365*86400000, 'end':now, 'points':[{'time':now-365*86400000+i*86400000, 'price':9+i/100} for i in range(366)]})
+        elif 'prices.php' in route.request.url:
             if price_failure: route.fulfill(status=502,body='Upstream error')
             else: route.fulfill(json=prices)
         else:
@@ -122,6 +128,56 @@ with sync_playwright() as p:
         page.screenshot(path=str(output / f'orders-{width}.png'), full_page=True)
         page.locator('[data-target="portfolioSection"]').click()
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), f'portfolio overflow at {width}px'
+    page.locator('[data-target="averagesSection"]').click()
+    # Add a sale in this exact pair, and an order in a different quote currency.
+    page.evaluate("""() => {
+        const card = document.querySelector('.order-card[data-asset="btc"]').cloneNode(true);
+        const order = JSON.parse(card.dataset.performance);
+        order.id=4; order.purchasedAt=Date.now()-100*86400000; order.soldAt=Date.now()-50*86400000; order.status='CLOSED';
+        card.dataset.performance=JSON.stringify(order); card.dataset.salePrice='12'; card.dataset.remaining='0';
+        document.getElementById('ordersTable').append(card);
+    }""")
+    for width in [1280,375,320]:
+        page.set_viewport_size({'width':width, 'height':900})
+        page.locator('[data-pair="BTC/USD"]').click()
+        page.wait_for_selector('#pairChartPlot svg')
+        assert page.locator('#pairChartTitle').inner_text() == 'BTC/USD'
+        assert page.locator('.pair-trade.buy').count() == 1
+        assert page.locator('.pair-trade.sell').count() == 1
+        assert '12 USD' in page.locator('.pair-trade.sell').get_attribute('aria-label')
+        assert page.locator('.pair-average').count() == 1
+        page.locator('#pairChartPlot svg').focus()
+        page.keyboard.press('Home')
+        assert '9 USD' in page.locator('#pairChartReadout').inner_text()
+        page.keyboard.press('End')
+        assert '12,65 USD' in page.locator('#pairChartReadout').inner_text()
+        assert page.locator('#pairChartDialog').evaluate('(el)=>el.scrollWidth <= el.clientWidth'), f'chart overflow at {width}'
+        page.screenshot(path=str(output / f'pair-chart-{width}.png'), full_page=True)
+        page.keyboard.press('Escape')
+        assert not page.locator('#pairChartDialog').is_visible()
+        assert page.locator('[data-pair="BTC/USD"]').evaluate('(el)=>el===document.activeElement')
+    history_failure = True
+    page.locator('[data-pair="ETH/EUR"]').click()
+    page.wait_for_function("document.getElementById('pairChartStatus').textContent.includes('Binance har ikke')")
+    assert page.locator('#pairChartPlot svg').count() == 0
+    history_failure = False
+    page.locator('#pairChartRetry').click()
+    page.wait_for_selector('#pairChartPlot svg')
+    page.locator('[data-range="1d"]').click()
+    page.wait_for_function("document.querySelector('[data-range=\"1d\"]').getAttribute('aria-pressed')==='true'")
+    page.wait_for_selector('#pairChartPlot svg')
+    page.locator('#pairChartClose').click()
+    page.evaluate("""() => {
+        const card = document.querySelector('.order-card[data-asset="btc"]').cloneNode(true);
+        const order = JSON.parse(card.dataset.performance);
+        order.id=5; order.purchasedAt=Date.now()-3*365.25*86400000+86400000;
+        card.dataset.performance=JSON.stringify(order); document.getElementById('ordersTable').append(card);
+    }""")
+    page.locator('[data-pair="BTC/USD"]').click()
+    page.locator('[data-range="max"]').click()
+    page.wait_for_selector('.pair-trade[aria-label*="ordre #5"]')
+    assert page.locator('.pair-trade.buy').count() == 3, 'Maks includes purchases in the first weekly candle'
+    page.locator('#pairChartClose').click()
     detail_source = (root / 'order_detail.php').read_text()
     detail_template = detail_source[detail_source.index('    <section class="card" id="orderPerformanceDetail"'):detail_source.index('    <section class="card danger"')]
     detail_template = re.sub(r'<\?php.*?\?>', '', detail_template, flags=re.S)
@@ -138,4 +194,4 @@ with sync_playwright() as p:
         detail_page.close()
     assert not errors, errors
     browser.close()
-print('Browser fixture passed: returns, filters, empty/missing data, navigation, open/closed order details, 1280/375/320px, price errors/retry and all purchase input pairs; no JS errors.')
+print('Browser fixture passed: pair charts, first-week trades, keyboard, periods, retry,  returns, filters, empty/missing data, navigation, open/closed order details, 1280/375/320px, price errors/retry and all purchase input pairs; no JS errors.')

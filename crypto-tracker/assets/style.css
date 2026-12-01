@@ -607,3 +607,35 @@ body { background: radial-gradient(circle at top, #172554 0, var(--bg) 420px); }
 .integrated-filters .form-actions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 .integrated-filters input[type="search"] { width: 100%; }
 @media(max-width:700px) { .integrated-filters .filter-row { grid-template-columns: 1fr; } }
+
+.pair-chart-dialog { color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 28px; width: min(860px, calc(100% - 24px)); max-width: 860px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+.pair-chart-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+.pair-chart-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.pair-chart-header h2 { margin: 4px 0 18px; }
+.pair-chart-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px; }
+.pair-chart-summary strong { font-size: clamp(24px, 5vw, 36px); font-variant-numeric: tabular-nums; }
+.pair-chart-ranges { display: flex; gap: 6px; margin: 24px 0 12px; }
+.pair-chart-ranges button { flex: 1; padding: 12px 4px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; white-space: nowrap; }
+.pair-chart-ranges button[aria-pressed="true"] { background: #223440; color: var(--accent); border-color: var(--accent); }
+.pair-chart-plot { min-height: 200px; }
+.pair-chart-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pair-grid { stroke: var(--border); stroke-width: 1; }
+.pair-axis { fill: var(--muted); font-size: 12px; }
+.pair-market { stroke: var(--accent); stroke-width: 2; fill: none; stroke-linejoin: round; }
+.pair-average { stroke: #fbbf24; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.pair-trade { stroke: var(--card); stroke-width: 2; cursor: pointer; }
+.pair-trade.buy { fill: #22d3ee; }
+.pair-trade.sell { fill: #f472b6; }
+.pair-trade:focus { outline: none; stroke: white; stroke-width: 3; }
+.pair-crosshair { stroke: var(--muted); stroke-dasharray: 3 4; pointer-events: none; }
+.pair-chart-readout { min-height: 44px; font-variant-numeric: tabular-nums; line-height: 1.6; font-size: 14px; }
+.pair-chart-legend { display: flex; gap: 12px 20px; flex-wrap: wrap; font-size: 13px; }
+.pair-chart-legend .market, .pair-chart-legend .buy { color: var(--accent); }
+.pair-chart-legend .average { color: #fbbf24; }
+.pair-chart-legend .sell { color: #f472b6; }
+.pair-chart-note { line-height: 1.6; margin-top: 18px; }
+@media (max-width: 500px) {
+    .pair-chart-dialog { padding: 16px; }
+    .pair-chart-ranges { gap: 2px; font-size: 12px; }
+    .pair-chart-plot { min-height: 150px; }
+}

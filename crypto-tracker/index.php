@@ -50,7 +50,7 @@ $filterSql = "WHERE user_id = ?";
 $filterTypes = 'i';
 $filterValues = [$userId];
 
-$ordersQuery = "SELECT * FROM orders $filterSql ORDER BY created_at DESC";
+$ordersQuery = "SELECT orders.*, (SELECT close_price FROM order_closures WHERE order_id = orders.id ORDER BY id DESC LIMIT 1) AS chart_close_price FROM orders $filterSql ORDER BY created_at DESC";
 $ordersStmt = $conn->prepare($ordersQuery);
 if ($ordersStmt) {
     $bindTypes = $filterTypes;
@@ -237,6 +237,7 @@ if ($ordersStmt) {
                     ?>
                     <article class="order-card <?php echo $isClosed ? 'status-closed' : 'status-open'; ?>"
                              data-performance="<?php echo h(json_encode(performance_order_data($order))); ?>"
+                             data-sale-price="<?php echo h($order['chart_close_price'] ?? ''); ?>"
                              data-entry-price="<?php echo formatDecimal($order['entry_price']); ?>"
                              data-quantity="<?php echo formatDecimal($order['quantity']); ?>"
                              data-remaining="<?php echo formatDecimal($isClosed ? 0 : $order['quantity']); ?>"
@@ -337,6 +338,29 @@ if ($ordersStmt) {
         </div>
     </section>
 
+    <dialog id="pairChartDialog" class="pair-chart-dialog" aria-labelledby="pairChartTitle">
+        <div class="pair-chart-header">
+            <div><p class="eyebrow">Kurshistorikk</p><h2 id="pairChartTitle"></h2></div>
+            <button type="button" class="icon-button" id="pairChartClose" aria-label="Lukk grafen">×</button>
+        </div>
+        <div class="pair-chart-summary"><strong id="pairChartPrice">–</strong><span id="pairChartChange"></span></div>
+        <p id="pairChartAverage" class="hint"></p>
+        <div id="pairChartRanges" class="pair-chart-ranges" role="group" aria-label="Tidsperiode">
+            <button type="button" data-range="1d">1 dag</button>
+            <button type="button" data-range="1w">1 uke</button>
+            <button type="button" data-range="1m">1 md.</button>
+            <button type="button" data-range="3m">3 md.</button>
+            <button type="button" data-range="1y" aria-pressed="true">1 år</button>
+            <button type="button" data-range="max">Maks</button>
+        </div>
+        <p id="pairChartStatus" class="hint" role="status"></p>
+        <div id="pairChartPlot" class="pair-chart-plot"></div>
+        <p id="pairChartReadout" class="pair-chart-readout" aria-live="polite"></p>
+        <div class="pair-chart-legend"><span class="market">Markedskurs</span><span class="average">Snittpris</span><span class="buy">● Kjøp</span><span class="sell">● Salg</span></div>
+        <p class="hint pair-chart-note">Kilde: Binance. Kurven viser sluttkurs per intervall. Endringen gjelder markedskursen i perioden. Snittlinjen viser dagens vektede kjøpspris i utvalget, uten gebyrer. Handelsmarkørene følger filtrene dine.</p>
+        <button type="button" class="btn ghost" id="pairChartRetry" hidden>Prøv igjen</button>
+    </dialog>
+
     <div class="modal" id="closeModal" aria-hidden="true" role="dialog" aria-labelledby="closeModalTitle">
         <div class="modal-dialog">
             <div class="modal-header">
@@ -373,6 +397,7 @@ if ($ordersStmt) {
 <script src="assets/performance.js?v=<?php echo filemtime(__DIR__ . '/assets/performance.js'); ?>"></script>
 <script src="assets/performance-ui.js?v=<?php echo filemtime(__DIR__ . '/assets/performance-ui.js'); ?>"></script>
 <script src="assets/order-entry.js?v=<?php echo filemtime(__DIR__ . '/assets/order-entry.js'); ?>"></script>
+<script src="assets/pair-chart.js?v=<?php echo filemtime(__DIR__ . '/assets/pair-chart.js'); ?>"></script>
 <script src="assets/app.js?v=<?php echo filemtime(__DIR__ . '/assets/app.js'); ?>"></script>
 </body>
 </html>

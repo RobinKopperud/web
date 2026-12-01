@@ -255,6 +255,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 previewInput.value = formatNumber(entry.livePrice);
                 updateAssetPreview();
             }
+            const chartButton = document.createElement('button');
+            chartButton.type = 'button';
+            chartButton.className = 'btn ghost';
+            chartButton.dataset.pair = `${entry.asset}/${entry.currency}`;
+            chartButton.textContent = `Vis graf · ${entry.asset}/${entry.currency}`;
+            chartButton.addEventListener('click', () => globalThis.CryptoPairChart.open(entry.asset, entry.currency, averagePrice));
+            card.appendChild(chartButton);
             averagesContainer.appendChild(card);
         });
     }
